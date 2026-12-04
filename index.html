@@ -1,0 +1,1377 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>RPS Arena - Telegram Mini App</title>
+  <!-- Telegram Web App SDK -->
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    * {
+      font-family: 'Outfit', sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+    body {
+      background: radial-gradient(circle at top, #131c31 0%, #070b14 100%);
+      color: #f8fafc;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+    .glass {
+      background: rgba(17, 25, 44, 0.72);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .glass-card {
+      background: linear-gradient(145deg, rgba(26, 37, 64, 0.85), rgba(12, 18, 32, 0.92));
+      border: 1px solid rgba(99, 102, 241, 0.22);
+      box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.7);
+    }
+    .neon-glow-purple {
+      box-shadow: 0 0 22px rgba(168, 85, 247, 0.4);
+    }
+    .neon-glow-emerald {
+      box-shadow: 0 0 20px rgba(16, 185, 129, 0.35);
+    }
+    @keyframes shakeHand {
+      0%, 100% { transform: translateY(0) rotate(0deg); }
+      25% { transform: translateY(-18px) rotate(-12deg); }
+      50% { transform: translateY(4px) rotate(6deg); }
+      75% { transform: translateY(-14px) rotate(-8deg); }
+    }
+    .animate-battle {
+      animation: shakeHand 0.45s ease-in-out infinite;
+    }
+    @keyframes popIn {
+      0% { transform: scale(0.7); opacity: 0; }
+      70% { transform: scale(1.08); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .animate-pop {
+      animation: popIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.25); border-radius: 99px; }
+  </style>
+</head>
+<body class="pb-24">
+
+  <!-- HEADER: Perfil Telegram Fijo + Saldos -->
+  <header class="sticky top-0 z-40 glass border-b border-slate-800/80 px-4 py-3">
+    <div class="max-w-md mx-auto flex items-center justify-between gap-2">
+      <!-- Usuario Fijo de Telegram -->
+      <div class="flex items-center gap-2.5">
+        <div class="relative">
+          <div id="userAvatar" class="w-10 h-10 rounded-full bg-gradient-to-tr from-indigo-500 via-purple-500 to-pink-500 flex items-center justify-center font-extrabold text-white text-sm shadow-lg">
+            TG
+          </div>
+          <span class="absolute -bottom-0.5 -right-0.5 w-3 h-3 bg-emerald-400 border-2 border-slate-950 rounded-full"></span>
+        </div>
+        <div>
+          <div class="flex items-center gap-1">
+            <input id="fixedTgUsername" type="text" readonly disabled
+              class="bg-transparent text-white font-bold text-sm w-28 truncate focus:outline-none cursor-not-allowed opacity-100"
+              value="@cargando..." />
+            <span title="Usuario verificado de Telegram (No editable)" class="text-sky-400 text-xs">🔒</span>
+          </div>
+          <p class="text-[11px] text-slate-400">ID Fijo Telegram</p>
+        </div>
+      </div>
+
+      <!-- Saldos Rápidos -->
+      <div class="flex items-center gap-1.5">
+        <div class="bg-slate-900/90 border border-emerald-500/30 px-2.5 py-1.5 rounded-xl text-right">
+          <p class="text-[10px] text-emerald-400 font-semibold leading-none">USDT</p>
+          <p id="headerUsdt" class="text-xs font-extrabold text-white mt-0.5">0.00</p>
+        </div>
+        <div class="bg-slate-900/90 border border-amber-500/30 px-2.5 py-1.5 rounded-xl text-right">
+          <p class="text-[10px] text-amber-400 font-semibold leading-none">CUP</p>
+          <p id="headerCup" class="text-xs font-extrabold text-white mt-0.5">0</p>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- CONTENIDO PRINCIPAL -->
+  <main class="max-w-md mx-auto px-4 pt-4 space-y-4">
+
+    <!-- BANNER DE DEPÓSITO PENDIENTE -->
+    <div id="pendingBanner" class="hidden glass border border-amber-500/40 bg-amber-500/10 rounded-2xl p-3 flex items-start gap-3 animate-pop">
+      <span class="text-xl">⏳</span>
+      <div class="text-xs text-amber-200">
+        <p class="font-bold text-amber-300">Solicitud en revisión por @Yuri90909090</p>
+        <p class="mt-0.5 opacity-90">Tu depósito puede demorar de <b>1 minuto a 24 horas</b> en acreditarse. Mientras tanto puedes jugar en <b>Modo Demo</b>.</p>
+      </div>
+    </div>
+
+    <!-- AVISO CUANDO NO HAY OTROS USUARIOS EN LÍNEA -->
+    <div id="waitingUsersBanner" class="hidden glass border border-sky-500/40 bg-sky-500/10 rounded-2xl p-3 flex items-start gap-3 animate-pop">
+      <span class="text-xl">📡</span>
+      <div class="text-xs text-sky-100 flex-1">
+        <p class="font-bold text-sky-300">Esperando a otros usuarios en línea...</p>
+        <p class="mt-0.5 text-sky-200/90">
+          Actualmente estás solo o no hay rivales libres para enlazar. Puedes jugar ahora mismo en <b>Modo Demo contra la computadora</b> (algoritmo aleatorio) o pulsar <b>Buscar Enlace</b>.
+        </p>
+        <div class="mt-2 flex items-center gap-2">
+          <button onclick="simulateIncomingUser()" class="text-[11px] font-bold bg-sky-500/25 hover:bg-sky-500/40 text-sky-200 border border-sky-400/40 px-2.5 py-1 rounded-lg transition">
+            ➕ Simular llegada de usuario
+          </button>
+          <button onclick="switchToDemoVsBot()" class="text-[11px] font-bold bg-indigo-500/25 hover:bg-indigo-500/40 text-indigo-200 border border-indigo-400/40 px-2.5 py-1 rounded-lg transition">
+            🤖 Jugar Demo vs PC
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== VISTA 1: ARENA DE JUEGO ==================== -->
+    <section id="view-game" class="space-y-4">
+      <!-- Selector de Modo de Apuesta -->
+      <div class="glass-card rounded-2xl p-3">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Modo de Partida</span>
+          <span id="modeBadge" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+            MODO DEMO GRATIS
+          </span>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2">
+          <button onclick="setGameMode('DEMO')" id="btnMode-DEMO"
+            class="mode-btn py-2.5 px-2 rounded-xl border text-center transition-all border-indigo-500 bg-indigo-600/25 text-white shadow-md">
+            <p class="text-xs font-extrabold">🎮 DEMO</p>
+            <p class="text-[10px] text-indigo-200 mt-0.5">+100 / -20 pts</p>
+          </button>
+
+          <button onclick="setGameMode('USDT')" id="btnMode-USDT"
+            class="mode-btn py-2.5 px-2 rounded-xl border text-center transition-all border-slate-700/80 bg-slate-900/60 text-slate-300 hover:border-emerald-500/50">
+            <p class="text-xs font-extrabold text-emerald-400">💵 1 USDT</p>
+            <p class="text-[10px] text-slate-400 mt-0.5">Gana +0.80</p>
+          </button>
+
+          <button onclick="setGameMode('CUP')" id="btnMode-CUP"
+            class="mode-btn py-2.5 px-2 rounded-xl border text-center transition-all border-slate-700/80 bg-slate-900/60 text-slate-300 hover:border-amber-500/50">
+            <p class="text-xs font-extrabold text-amber-400">🇨🇺 1000 CUP</p>
+            <p class="text-[10px] text-slate-400 mt-0.5">Gana +800</p>
+          </button>
+        </div>
+
+        <!-- Info de Reglas de Recompensa -->
+        <div id="modeRuleInfo" class="mt-2.5 text-[11px] text-slate-300 bg-slate-950/60 rounded-xl px-3 py-2 border border-slate-800/80 flex items-center justify-between">
+          <span>🏆 Puntos actuales: <b id="demoPointsInline" class="text-indigo-400">0 pts</b></span>
+          <span class="text-slate-400">Sin valor monetario</span>
+        </div>
+      </div>
+
+      <!-- TABLERO DE BATALLA -->
+      <div class="glass-card rounded-3xl p-5 relative overflow-hidden">
+        <div class="absolute -top-16 -right-16 w-40 h-40 bg-indigo-600/15 rounded-full blur-3xl pointer-events-none"></div>
+        <div class="absolute -bottom-16 -left-16 w-40 h-40 bg-purple-600/15 rounded-full blur-3xl pointer-events-none"></div>
+
+        <!-- Cabecera Matchmaking / Enlace -->
+        <div class="flex items-center justify-between text-xs mb-4 gap-2">
+          <div class="flex items-center gap-1.5">
+            <span id="livePulseDot" class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+            <span id="onlinePlayersCount" class="text-slate-300 font-semibold">0 activos</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button onclick="linkWithRandomOnlineUser()" class="text-emerald-300 hover:text-emerald-200 font-bold flex items-center gap-1 text-[11px] bg-emerald-500/15 px-2.5 py-1 rounded-lg border border-emerald-500/30 transition">
+              🔗 Enlazar Rival
+            </button>
+          </div>
+        </div>
+
+        <!-- Duelo VS -->
+        <div class="grid grid-cols-3 items-center text-center my-2">
+          <!-- Jugador Local -->
+          <div class="flex flex-col items-center">
+            <div id="playerHandBox" class="w-20 h-20 rounded-2xl bg-slate-900/90 border-2 border-sky-500/40 flex items-center justify-center text-4xl shadow-inner transition-all">
+              🤜
+            </div>
+            <span id="playerLabelName" class="mt-2 text-xs font-bold text-white truncate max-w-[95px]">Tú</span>
+            <span id="playerStatusTag" class="text-[10px] text-sky-400 font-semibold">Elige jugada</span>
+          </div>
+
+          <!-- Centro VS / Resultado -->
+          <div class="flex flex-col items-center justify-center px-1">
+            <div id="vsBadge" class="w-11 h-11 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center font-black text-sm text-white shadow-lg">
+              VS
+            </div>
+            <p id="roundCountdown" class="text-[11px] font-bold text-amber-400 mt-2 h-4"></p>
+          </div>
+
+          <!-- Oponente Enlazado o Computadora -->
+          <div class="flex flex-col items-center">
+            <div class="relative">
+              <div id="opponentHandBox" class="w-20 h-20 rounded-2xl bg-slate-900/90 border-2 border-purple-500/40 flex items-center justify-center text-4xl shadow-inner transition-all">
+                ❓
+              </div>
+              <span id="opponentLockBadge" class="hidden absolute -top-2 -right-2 bg-emerald-500 text-slate-950 text-[10px] font-black px-1.5 py-0.5 rounded-full shadow">
+                ✓ LISTO
+              </span>
+            </div>
+            <span id="opponentName" class="mt-2 text-xs font-bold text-purple-300 truncate max-w-[95px]">🤖 PC Aleatoria</span>
+            <span id="opponentStatusTag" class="text-[10px] text-slate-400 font-semibold">Oculto hasta revelar</span>
+          </div>
+        </div>
+
+        <!-- Banner Resultado de Ronda -->
+        <div id="roundResultBanner" class="hidden mt-4 rounded-2xl p-3 text-center border animate-pop">
+          <p id="roundResultTitle" class="text-base font-black tracking-wide"></p>
+          <p id="roundResultSub" class="text-xs mt-0.5 font-medium"></p>
+        </div>
+
+        <!-- Botones de Elección: Piedra, Papel o Tijera -->
+        <div class="mt-5">
+          <p class="text-center text-[11px] text-slate-400 mb-2.5 font-medium">
+            La elección del rival solo se revela cuando ambos hayan escogido
+          </p>
+          <div class="grid grid-cols-3 gap-3">
+            <button onclick="playRound('piedra')" id="choice-piedra"
+              class="choice-btn group bg-slate-900/90 hover:bg-indigo-600/20 active:scale-95 border border-slate-700/90 hover:border-indigo-400 rounded-2xl py-3.5 flex flex-col items-center transition-all shadow-lg">
+              <span class="text-3xl group-hover:scale-110 transition-transform">✊</span>
+              <span class="text-xs font-bold text-white mt-1.5">Piedra</span>
+            </button>
+
+            <button onclick="playRound('papel')" id="choice-papel"
+              class="choice-btn group bg-slate-900/90 hover:bg-indigo-600/20 active:scale-95 border border-slate-700/90 hover:border-indigo-400 rounded-2xl py-3.5 flex flex-col items-center transition-all shadow-lg">
+              <span class="text-3xl group-hover:scale-110 transition-transform">✋</span>
+              <span class="text-xs font-bold text-white mt-1.5">Papel</span>
+            </button>
+
+            <button onclick="playRound('tijera')" id="choice-tijera"
+              class="choice-btn group bg-slate-900/90 hover:bg-indigo-600/20 active:scale-95 border border-slate-700/90 hover:border-indigo-400 rounded-2xl py-3.5 flex flex-col items-center transition-all shadow-lg">
+              <span class="text-3xl group-hover:scale-110 transition-transform">✌️</span>
+              <span class="text-xs font-bold text-white mt-1.5">Tijera</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- PANEL DE USUARIOS ACTIVOS EN LÍNEA Y ENLACE DIRECTO -->
+      <div class="glass-card rounded-2xl p-3.5 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <h3 class="text-xs font-extrabold text-white uppercase tracking-wider">🟢 Usuarios Activos en Línea</h3>
+            <span id="activeUsersBadge" class="text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded-full">
+              0 conectados
+            </span>
+          </div>
+          <button onclick="toggleSoloDemoTest()" class="text-[10px] font-bold text-slate-300 hover:text-white bg-slate-800/90 px-2 py-1 rounded-lg border border-slate-700">
+            Simular Solo / Conectar
+          </button>
+        </div>
+
+        <div id="activeUsersList" class="space-y-2 max-h-44 overflow-y-auto">
+          <!-- Renderizado dinámicamente -->
+        </div>
+      </div>
+
+      <!-- Historial Reciente de Partidas -->
+      <div class="glass rounded-2xl p-3.5">
+        <div class="flex items-center justify-between mb-2">
+          <h3 class="text-xs font-bold text-slate-300 uppercase tracking-wider">Últimas Rondas</h3>
+          <span class="text-[11px] text-slate-500">Pago ganador: 80%</span>
+        </div>
+        <div id="matchHistoryList" class="space-y-2 max-h-40 overflow-y-auto text-xs">
+          <p class="text-slate-500 text-center py-3">Aún no has jugado rondas en esta sesión.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VISTA 2: DEPOSITAR ==================== -->
+    <section id="view-deposit" class="hidden space-y-4">
+      <div class="glass-card rounded-3xl p-4 space-y-4">
+        <div>
+          <h2 class="text-lg font-extrabold text-white flex items-center gap-2">
+            <span>💳</span> Depositar Fondos
+          </h2>
+          <p class="text-xs text-slate-400 mt-0.5">Selecciona el método, realiza la transferencia y envía el ID obligatorio.</p>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2">
+          <button onclick="selectDepositMethod('TRC20')" id="depTab-TRC20"
+            class="dep-tab py-2.5 px-2 rounded-xl border border-emerald-500 bg-emerald-500/20 text-white text-center transition-all">
+            <p class="text-xs font-extrabold">USDT</p>
+            <p class="text-[10px] text-emerald-300 font-semibold">TRC20</p>
+          </button>
+
+          <button onclick="selectDepositMethod('BEP20')" id="depTab-BEP20"
+            class="dep-tab py-2.5 px-2 rounded-xl border border-slate-700 bg-slate-900/70 text-slate-300 text-center transition-all">
+            <p class="text-xs font-extrabold">USDT</p>
+            <p class="text-[10px] text-amber-300 font-semibold">BEP20</p>
+          </button>
+
+          <button onclick="selectDepositMethod('CUP')" id="depTab-CUP"
+            class="dep-tab py-2.5 px-2 rounded-xl border border-slate-700 bg-slate-900/70 text-slate-300 text-center transition-all">
+            <p class="text-xs font-extrabold">CUP 🇨🇺</p>
+            <p class="text-[10px] text-sky-300 font-semibold">Transferencia</p>
+          </button>
+        </div>
+
+        <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-3.5 space-y-3">
+          <div class="flex items-center justify-between">
+            <span id="depMethodTitle" class="text-xs font-bold text-emerald-400">Wallet USDT (Red TRON - TRC20)</span>
+            <span id="depMinBadge" class="text-[10px] font-bold bg-slate-800 text-slate-200 px-2 py-0.5 rounded-md">Mínimo: 3 USDT</span>
+          </div>
+
+          <div class="flex items-center justify-between gap-2 bg-slate-900 border border-slate-700/80 rounded-xl p-2.5">
+            <code id="depAddressText" class="text-xs text-white font-mono break-all select-all">TGC7YmHfBxJhtm5p1h5x1Xmq62kSoZ1JUs</code>
+            <button onclick="copyDepositAddress()" class="shrink-0 bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white text-xs font-bold px-3 py-1.5 rounded-lg transition">
+              Copiar
+            </button>
+          </div>
+
+          <div id="cupPhoneWarning" class="hidden bg-rose-500/15 border border-rose-500/40 rounded-xl p-3 space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-extrabold text-rose-300">📱 MÓVIL OBLIGATORIO A CONFIRMAR:</span>
+              <button onclick="copyCupPhone()" class="text-[11px] bg-rose-600 text-white font-bold px-2 py-0.5 rounded">Copiar Móvil</button>
+            </div>
+            <p id="cupConfirmPhoneDisplay" class="text-sm font-black text-white tracking-wider font-mono">+53 53641977</p>
+            <p class="text-[11px] text-rose-200 leading-snug">
+              ⚠️ <b>OBLIGATORIO:</b> Al transferir CUP debes confirmar a este móvil. <b>En caso de no confirmar a ese móvil se perderán los fondos.</b>
+            </p>
+          </div>
+
+          <div class="bg-amber-500/10 border border-amber-500/30 rounded-xl p-2.5 text-[11px] text-amber-200 leading-relaxed">
+            ⚠️ <b>Importante:</b> La cantidad a recargar debe concordar exactamente con la cantidad depositada (mínimo <b id="depMinText">3 USDT</b>). <b>Si se pasa menos o más que el monto indicado, se perderán los fondos.</b>
+          </div>
+        </div>
+
+        <div class="space-y-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-300 mb-1">
+              Cantidad exacta depositada (<span id="depCurrencyLabel">USDT</span>)
+            </label>
+            <input id="depAmountInput" type="number" step="any" placeholder="Ej: 3 o 30000"
+              class="w-full bg-slate-900/90 border border-slate-700 focus:border-indigo-500 rounded-xl px-3.5 py-2.5 text-sm text-white font-bold focus:outline-none" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-300 mb-1">
+              ID de Transferencia / Hash TXID <span class="text-rose-400">* (Obligatorio)</span>
+            </label>
+            <input id="depTxIdInput" type="text" placeholder="Pega aquí el ID de tu transferencia..."
+              class="w-full bg-slate-900/90 border border-slate-700 focus:border-indigo-500 rounded-xl px-3.5 py-2.5 text-sm text-white font-mono focus:outline-none" />
+          </div>
+
+          <button onclick="submitDeposit()"
+            class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 active:scale-[0.99] text-slate-950 font-black text-sm shadow-lg neon-glow-emerald transition-all">
+            ✅ ACEPTAR Y NOTIFICAR A @Yuri90909090
+          </button>
+
+          <p class="text-[11px] text-center text-slate-400">
+            ⏱️ El depósito puede demorar de <b>1 minuto a 24 horas</b> tras ser verificado por el administrador <b>@Yuri90909090</b>.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VISTA 3: RETIRAR ==================== -->
+    <section id="view-withdraw" class="hidden space-y-4">
+      <div class="glass-card rounded-3xl p-4 space-y-4">
+        <div>
+          <h2 class="text-lg font-extrabold text-white flex items-center gap-2">
+            <span>🏦</span> Retirar Ganancias
+          </h2>
+          <p class="text-xs text-slate-400 mt-0.5">Comisión de red fija del <b>2%</b>. Tiempo estimado: <b>5 min a 24 horas</b>.</p>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2">
+          <button onclick="selectWithdrawMethod('TRC20')" id="witTab-TRC20"
+            class="wit-tab py-2.5 px-2 rounded-xl border border-emerald-500 bg-emerald-500/20 text-white text-center transition-all">
+            <p class="text-xs font-extrabold">USDT</p>
+            <p class="text-[10px] text-emerald-300">Red TRC20</p>
+          </button>
+
+          <button onclick="selectWithdrawMethod('BEP20')" id="witTab-BEP20"
+            class="wit-tab py-2.5 px-2 rounded-xl border border-slate-700 bg-slate-900/70 text-slate-300 text-center transition-all">
+            <p class="text-xs font-extrabold">USDT</p>
+            <p class="text-[10px] text-amber-300">Red BEP20</p>
+          </button>
+
+          <button onclick="selectWithdrawMethod('CUP')" id="witTab-CUP"
+            class="wit-tab py-2.5 px-2 rounded-xl border border-slate-700 bg-slate-900/70 text-slate-300 text-center transition-all">
+            <p class="text-xs font-extrabold">CUP 🇨🇺</p>
+            <p class="text-[10px] text-sky-300">Tarjeta CUP</p>
+          </button>
+        </div>
+
+        <div class="bg-slate-950/75 border border-slate-800 rounded-2xl p-3 flex items-center justify-between">
+          <div>
+            <p class="text-[11px] text-slate-400">Saldo máximo disponible:</p>
+            <p id="witAvailableBalance" class="text-base font-black text-white">0.00 USDT</p>
+          </div>
+          <button onclick="fillMaxWithdraw()" class="bg-slate-800 hover:bg-slate-700 text-sky-400 text-xs font-bold px-3 py-1.5 rounded-xl border border-slate-700">
+            Retirar Máximo
+          </button>
+        </div>
+
+        <div class="space-y-3">
+          <div>
+            <label id="witAddressLabel" class="block text-xs font-bold text-slate-300 mb-1">
+              Tu Wallet USDT (Red TRC20)
+            </label>
+            <input id="witAddressInput" type="text" placeholder="Ingresa tu dirección de wallet..."
+              class="w-full bg-slate-900/90 border border-slate-700 focus:border-purple-500 rounded-xl px-3.5 py-2.5 text-sm text-white font-mono focus:outline-none" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold text-slate-300 mb-1">
+              Monto a retirar (<span id="witCurrencyLabel">USDT</span>)
+            </label>
+            <input id="witAmountInput" type="number" step="any" oninput="updateWithdrawPreview()" placeholder="0.00"
+              class="w-full bg-slate-900/90 border border-slate-700 focus:border-purple-500 rounded-xl px-3.5 py-2.5 text-sm text-white font-bold focus:outline-none" />
+          </div>
+
+          <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-3 space-y-1.5 text-xs">
+            <div class="flex justify-between text-slate-400">
+              <span>Monto solicitado:</span>
+              <span id="witPreviewGross" class="font-bold text-white">0.00</span>
+            </div>
+            <div class="flex justify-between text-rose-400">
+              <span>Comisión de red (2%):</span>
+              <span id="witPreviewFee" class="font-bold">-0.00</span>
+            </div>
+            <div class="border-t border-slate-800 pt-1.5 flex justify-between text-sm">
+              <span class="font-bold text-slate-200">Total neto que recibirás:</span>
+              <span id="witPreviewNet" class="font-black text-emerald-400">0.00</span>
+            </div>
+          </div>
+
+          <button onclick="submitWithdraw()"
+            class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-indigo-500 via-purple-600 to-pink-600 hover:opacity-95 active:scale-[0.99] text-white font-black text-sm shadow-lg neon-glow-purple transition-all">
+            🚀 SOLICITAR RETIRO A @Yuri90909090
+          </button>
+
+          <p class="text-[11px] text-center text-slate-400">
+            ⏳ Tu retiro será procesado manualmente por el administrador y puede demorar desde <b>5 minutos hasta 24 horas</b>.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VISTA 4: RANKING SEMANAL DEMO ==================== -->
+    <section id="view-ranking" class="hidden space-y-4">
+      <div class="glass-card rounded-3xl p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-lg font-extrabold text-white flex items-center gap-2">
+              <span>🏆</span> Top Semanal Demo
+            </h2>
+            <p class="text-[11px] text-slate-400">Victoria: <b class="text-emerald-400">+100 pts</b> · Derrota: <b class="text-rose-400">-20 pts</b></p>
+          </div>
+          <span class="text-[10px] bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 px-2.5 py-1 rounded-full font-bold">
+            Solo Puntos
+          </span>
+        </div>
+
+        <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-2.5 text-[11px] text-slate-300">
+          ℹ️ Los puntos del <b>Modo Demo</b> son exclusivamente recreativos para competir en la tabla semanal y <b>no se pueden cambiar por dinero real</b>.
+        </div>
+
+        <div id="leaderboardList" class="space-y-2"></div>
+      </div>
+    </section>
+
+    <!-- ==================== VISTA 5: PANEL ADMINISTRADOR (Yuri90909090) ==================== -->
+    <section id="view-admin" class="hidden space-y-4">
+      <div class="glass-card rounded-3xl p-4 border border-amber-500/40 space-y-4">
+        <div class="flex items-center justify-between">
+          <div>
+            <span class="text-[10px] font-black uppercase tracking-widest bg-amber-500 text-slate-950 px-2 py-0.5 rounded">
+              PANEL ADMIN EXCLUSIVO
+            </span>
+            <h2 class="text-lg font-extrabold text-white mt-1">@Yuri90909090</h2>
+          </div>
+          <div class="text-right text-xs">
+            <p class="text-slate-400">Pendientes</p>
+            <p id="adminPendingCount" class="text-lg font-black text-amber-400">0</p>
+          </div>
+        </div>
+
+        <p class="text-xs text-slate-300">
+          Aprueba o rechaza solicitudes de depósito (suma automática al saldo del usuario al aprobar) y gestiona los retiros solicitados.
+        </p>
+
+        <div id="adminNotificationsList" class="space-y-3">
+          <p class="text-xs text-slate-500 text-center py-6">No hay notificaciones pendientes.</p>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- TOAST FLOTANTE -->
+  <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 hidden max-w-[92%] w-max bg-slate-900/95 border border-indigo-500/50 text-white text-xs font-bold px-4 py-3 rounded-2xl shadow-2xl backdrop-blur-md animate-pop">
+  </div>
+
+  <!-- BARRA DE NAVEGACIÓN INFERIOR -->
+  <nav class="fixed bottom-0 inset-x-0 z-40 glass border-t border-slate-800/90 px-2 py-2">
+    <div class="max-w-md mx-auto grid grid-cols-5 gap-1 text-center">
+      <button onclick="switchTab('game')" id="nav-game" class="nav-btn flex flex-col items-center py-1.5 rounded-xl text-indigo-400 bg-indigo-500/15 font-bold">
+        <span class="text-lg">🎮</span>
+        <span class="text-[10px] mt-0.5">Jugar</span>
+      </button>
+
+      <button onclick="switchTab('deposit')" id="nav-deposit" class="nav-btn flex flex-col items-center py-1.5 rounded-xl text-slate-400 hover:text-white font-semibold">
+        <span class="text-lg">💳</span>
+        <span class="text-[10px] mt-0.5">Depositar</span>
+      </button>
+
+      <button onclick="switchTab('withdraw')" id="nav-withdraw" class="nav-btn flex flex-col items-center py-1.5 rounded-xl text-slate-400 hover:text-white font-semibold">
+        <span class="text-lg">🏦</span>
+        <span class="text-[10px] mt-0.5">Retirar</span>
+      </button>
+
+      <button onclick="switchTab('ranking')" id="nav-ranking" class="nav-btn flex flex-col items-center py-1.5 rounded-xl text-slate-400 hover:text-white font-semibold">
+        <span class="text-lg">🏆</span>
+        <span class="text-[10px] mt-0.5">Ranking</span>
+      </button>
+
+      <button onclick="switchTab('admin')" id="nav-admin" class="nav-btn relative flex flex-col items-center py-1.5 rounded-xl text-amber-400/80 hover:text-amber-300 font-semibold">
+        <span class="text-lg">🛡️</span>
+        <span class="text-[10px] mt-0.5">Admin</span>
+        <span id="navAdminBadge" class="hidden absolute top-1 right-3 w-4 h-4 rounded-full bg-rose-500 text-white text-[9px] font-black flex items-center justify-center">
+          0
+        </span>
+      </button>
+    </div>
+  </nav>
+
+  <script>
+    const CONFIG = {
+      ADMIN_USERNAME: 'Yuri90909090',
+      WALLET_TRC20: 'TGC7YmHfBxJhtm5p1h5x1Xmq62kSoZ1JUs',
+      WALLET_BEP20: '0x05D10c992a5BF5f75DE108AaDcf9cA857263b7e8',
+      CUP_CARD: '9205959877778028',
+      CUP_CONFIRM_PHONE: '+53 53641977',
+      MIN_DEPOSIT_USDT: 3,
+      MIN_DEPOSIT_CUP: 3000,
+      BET_USDT: 1,
+      BET_CUP: 1000,
+      WIN_MULTIPLIER: 0.80,
+      WITHDRAW_FEE_PERCENT: 0.02,
+      DEMO_WIN_POINTS: 100,
+      DEMO_LOSS_POINTS: 20
+    };
+
+    const STORAGE_KEY = 'rps_arena_tg_state_v2';
+
+    const ONLINE_POOL = [
+      { username: '@AlexCuba99', status: 'Libre', mode: 'USDT' },
+      { username: '@LauraCrypto', status: 'Libre', mode: 'CUP' },
+      { username: '@Mateo_23', status: 'Libre', mode: 'DEMO' },
+      { username: '@ValeriaVIP', status: 'En ronda', mode: 'USDT' },
+      { username: '@DragonUSDT', status: 'Libre', mode: 'USDT' },
+      { username: '@Camila_TG', status: 'Libre', mode: 'CUP' }
+    ];
+
+    let state = {
+      user: {
+        id: 'tg_local_001',
+        username: 'Jugador_TG',
+        firstName: 'Usuario'
+      },
+      balances: {
+        USDT: 0.00,
+        CUP: 0
+      },
+      demoPoints: 0,
+      currentMode: 'DEMO',
+      depositMethod: 'TRC20',
+      withdrawMethod: 'TRC20',
+      onlineUsers: [...ONLINE_POOL],
+      linkedOpponent: null, // { name: string, isBot: boolean }
+      isRoundBusy: false,
+      history: [],
+      adminQueue: [],
+      weeklyRanking: [
+        { username: '@Carlos_Habana', points: 1420 },
+        { username: '@LauraCrypto', points: 1180 },
+        { username: '@ElReyDelSur', points: 940 },
+        { username: '@Sofia_98', points: 760 },
+        { username: '@Yuri90909090', points: 620 }
+      ]
+    };
+
+    function initApp() {
+      loadState();
+
+      if (window.Telegram && window.Telegram.WebApp) {
+        const tg = window.Telegram.WebApp;
+        tg.ready();
+        tg.expand();
+        tg.setHeaderColor('#070b14');
+        tg.setBackgroundColor('#070b14');
+
+        const tgUser = tg.initDataUnsafe && tg.initDataUnsafe.user;
+        if (tgUser) {
+          state.user.id = String(tgUser.id);
+          state.user.username = tgUser.username
+            ? `@${tgUser.username}`
+            : `${tgUser.first_name || 'User'}_${String(tgUser.id).slice(-4)}`;
+          state.user.firstName = tgUser.first_name || state.user.username;
+        }
+      }
+
+      const fixedInput = document.getElementById('fixedTgUsername');
+      fixedInput.value = state.user.username;
+      document.getElementById('playerLabelName').textContent = state.user.username;
+      document.getElementById('userAvatar').textContent = state.user.username.replace('@', '').slice(0, 2).toUpperCase();
+      document.getElementById('cupConfirmPhoneDisplay').textContent = CONFIG.CUP_CONFIRM_PHONE;
+
+      autoMatchOnlineUser(true);
+      updateAllUI();
+    }
+
+    function loadState() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          state = { ...state, ...parsed };
+          state.isRoundBusy = false;
+        }
+      } catch (e) {
+        console.warn('Error cargando estado:', e);
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        console.warn('Error guardando estado:', e);
+      }
+    }
+
+    function switchTab(tabName) {
+      const views = ['game', 'deposit', 'withdraw', 'ranking', 'admin'];
+      views.forEach(v => {
+        document.getElementById(`view-${v}`).classList.add('hidden');
+        const navBtn = document.getElementById(`nav-${v}`);
+        navBtn.classList.remove('text-indigo-400', 'bg-indigo-500/15', 'font-bold');
+        navBtn.classList.add('text-slate-400', 'font-semibold');
+      });
+
+      document.getElementById(`view-${tabName}`).classList.remove('hidden');
+      const activeBtn = document.getElementById(`nav-${tabName}`);
+      activeBtn.classList.remove('text-slate-400', 'font-semibold');
+      activeBtn.classList.add('text-indigo-400', 'bg-indigo-500/15', 'font-bold');
+
+      if (tabName === 'withdraw') selectWithdrawMethod(state.withdrawMethod);
+      if (tabName === 'ranking') renderLeaderboard();
+      if (tabName === 'admin') renderAdminPanel();
+    }
+
+    // =========================================================================
+    // USUARIOS ACTIVOS EN LÍNEA, ENLACE Y MODO DEMO VS COMPUTADORA
+    // =========================================================================
+    function getAvailableOnlineUsers() {
+      return state.onlineUsers.filter(u => u.username !== state.user.username && u.status === 'Libre');
+    }
+
+    function autoMatchOnlineUser(silent = false) {
+      if (state.isRoundBusy) return;
+      const available = getAvailableOnlineUsers();
+
+      if (available.length > 0) {
+        const picked = available[Math.floor(Math.random() * available.length)];
+        linkWithUser(picked.username, false, silent);
+      } else {
+        // No hay otros usuarios libres en línea: notificar espera y habilitar Demo vs Computadora
+        state.linkedOpponent = { name: '🤖 PC Aleatoria', isBot: true };
+        document.getElementById('waitingUsersBanner').classList.remove('hidden');
+        document.getElementById('opponentName').textContent = state.linkedOpponent.name;
+        document.getElementById('opponentHandBox').textContent = '🤖';
+        document.getElementById('opponentLockBadge').classList.remove('hidden');
+        document.getElementById('opponentStatusTag').textContent = 'Algoritmo aleatorio (Demo)';
+        document.getElementById('roundResultBanner').classList.add('hidden');
+
+        if (!silent) {
+          showToast('📡 No hay otros usuarios libres. Esperando jugadores o juega Demo vs PC.');
+        }
+      }
+      renderActiveUsers();
+    }
+
+    function linkWithUser(targetUsername, isBot = false, silent = false) {
+      if (state.isRoundBusy) return;
+
+      if (!isBot) {
+        const userObj = state.onlineUsers.find(u => u.username === targetUsername);
+        if (!userObj || userObj.username === state.user.username) return;
+        if (userObj.status !== 'Libre') {
+          showToast(`⚠️ ${targetUsername} ya se encuentra en otra partida.`);
+          return;
+        }
+      }
+
+      state.linkedOpponent = { name: targetUsername, isBot };
+      document.getElementById('waitingUsersBanner').classList.add('hidden');
+      document.getElementById('opponentName').textContent = targetUsername;
+      document.getElementById('opponentHandBox').textContent = '❓';
+      document.getElementById('opponentLockBadge').classList.remove('hidden');
+      document.getElementById('opponentStatusTag').textContent = isBot ? 'Algoritmo aleatorio (Demo)' : 'Enlazado · Jugada oculta';
+      document.getElementById('playerHandBox').textContent = '🤜';
+      document.getElementById('playerStatusTag').textContent = 'Elige jugada';
+      document.getElementById('roundResultBanner').classList.add('hidden');
+
+      renderActiveUsers();
+      if (!silent) {
+        showToast(`🔗 Enlazado con ${targetUsername}`);
+      }
+    }
+
+    function linkWithRandomOnlineUser() {
+      autoMatchOnlineUser(false);
+    }
+
+    function toggleSoloDemoTest() {
+      if (state.isRoundBusy) return;
+      if (state.onlineUsers.length > 0) {
+        // Simular que el usuario está solo en línea
+        state.onlineUsers = [];
+        autoMatchOnlineUser(false);
+      } else {
+        // Restaurar usuarios conectados en línea
+        state.onlineUsers = [...ONLINE_POOL];
+        autoMatchOnlineUser(false);
+      }
+    }
+
+    function simulateIncomingUser() {
+      const idx = Math.floor(10 + Math.random() * 89);
+      const newUser = {
+        username: `@Jugador_${idx}`,
+        status: 'Libre',
+        mode: state.currentMode
+      };
+      state.onlineUsers.unshift(newUser);
+      linkWithUser(newUser.username, false, false);
+    }
+
+    function switchToDemoVsBot() {
+      setGameMode('DEMO');
+      linkWithUser('🤖 PC Aleatoria', true, false);
+    }
+
+    function renderActiveUsers() {
+      const listEl = document.getElementById('activeUsersList');
+      const badgeEl = document.getElementById('activeUsersBadge');
+      const countHeaderEl = document.getElementById('onlinePlayersCount');
+
+      // Total activos incluye al usuario actual si está conectado
+      const totalOnline = state.onlineUsers.length + 1;
+      badgeEl.textContent = `${totalOnline} en línea`;
+      countHeaderEl.textContent = `${totalOnline} activos`;
+
+      if (state.onlineUsers.length === 0) {
+        listEl.innerHTML = `
+          <div class="bg-slate-950/75 border border-sky-500/30 rounded-xl p-3 text-center space-y-1.5">
+            <p class="text-xs font-bold text-sky-300">⏳ Esperando a otros usuarios en línea...</p>
+            <p class="text-[11px] text-slate-400">Eres el único jugador conectado ahora. Juega en <b>Modo Demo contra la computadora</b> mientras llegan más usuarios.</p>
+          </div>
+        `;
+        return;
+      }
+
+      listEl.innerHTML = state.onlineUsers.map(u => {
+        const isFree = u.status === 'Libre';
+        const isLinked = state.linkedOpponent && state.linkedOpponent.name === u.username;
+        return `
+          <div class="flex items-center justify-between bg-slate-950/75 border ${isLinked ? 'border-emerald-500/50' : 'border-slate-800/90'} rounded-xl px-3 py-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="w-2 h-2 rounded-full ${isFree ? 'bg-emerald-400' : 'bg-amber-400'} shrink-0"></span>
+              <div class="truncate">
+                <p class="text-xs font-bold text-white truncate">${u.username}</p>
+                <p class="text-[10px] ${isFree ? 'text-emerald-400' : 'text-amber-400'}">${u.status} · ${u.mode}</p>
+              </div>
+            </div>
+            <button onclick="linkWithUser('${u.username}', false, false)" ${!isFree ? 'disabled' : ''}
+              class="shrink-0 text-[11px] font-bold px-2.5 py-1 rounded-lg border transition ${
+                isLinked
+                  ? 'bg-emerald-500 text-slate-950 border-emerald-400'
+                  : isFree
+                    ? 'bg-indigo-600/25 hover:bg-indigo-600/40 text-indigo-200 border-indigo-500/40'
+                    : 'bg-slate-800/60 text-slate-500 border-slate-700 cursor-not-allowed'
+              }">
+              ${isLinked ? '✓ Enlazado' : isFree ? '🔗 Enlazar' : 'Ocupado'}
+            </button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // =========================================================================
+    // MODO DE JUEGO Y EJECUCIÓN DE RONDA
+    // =========================================================================
+    function setGameMode(mode) {
+      if (state.isRoundBusy) return;
+      state.currentMode = mode;
+
+      document.querySelectorAll('.mode-btn').forEach(btn => {
+        btn.className = 'mode-btn py-2.5 px-2 rounded-xl border text-center transition-all border-slate-700/80 bg-slate-900/60 text-slate-300';
+      });
+
+      const activeBtn = document.getElementById(`btnMode-${mode}`);
+      const badge = document.getElementById('modeBadge');
+      const ruleInfo = document.getElementById('modeRuleInfo');
+
+      if (mode === 'DEMO') {
+        activeBtn.className = 'mode-btn py-2.5 px-2 rounded-xl border text-center transition-all border-indigo-500 bg-indigo-600/25 text-white shadow-md';
+        badge.textContent = 'MODO DEMO GRATIS';
+        badge.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30';
+        ruleInfo.innerHTML = `<span>🏆 Puntos actuales: <b class="text-indigo-400">${state.demoPoints} pts</b></span><span class="text-slate-400">Sin valor monetario</span>`;
+      } else if (mode === 'USDT') {
+        activeBtn.className = 'mode-btn py-2.5 px-2 rounded-xl border text-center transition-all border-emerald-500 bg-emerald-600/25 text-white shadow-md';
+        badge.textContent = 'APUESTA REAL · 1 USDT';
+        badge.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30';
+        ruleInfo.innerHTML = `<span>💵 Apuesta: <b>1.00 USDT</b></span><span class="text-emerald-400 font-bold">Premio ganador: +0.80 USDT (80%)</span>`;
+      } else if (mode === 'CUP') {
+        activeBtn.className = 'mode-btn py-2.5 px-2 rounded-xl border text-center transition-all border-amber-500 bg-amber-600/25 text-white shadow-md';
+        badge.textContent = 'APUESTA REAL · 1000 CUP';
+        badge.className = 'text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30';
+        ruleInfo.innerHTML = `<span>🇨🇺 Apuesta: <b>1,000 CUP</b></span><span class="text-amber-400 font-bold">Premio ganador: +800 CUP (80%)</span>`;
+      }
+
+      // Si el usuario pasa a modo real y estaba emparejado con el bot de demo, buscar usuario en línea
+      if (mode !== 'DEMO' && (!state.linkedOpponent || state.linkedOpponent.isBot)) {
+        autoMatchOnlineUser(true);
+      }
+
+      saveState();
+    }
+
+    function playRound(playerChoice) {
+      if (state.isRoundBusy) return;
+
+      // En modo real (USDT/CUP), si no hay rival humano enlazado, intentar enlazar o avisar
+      if (state.currentMode !== 'DEMO' && (!state.linkedOpponent || state.linkedOpponent.isBot)) {
+        const available = getAvailableOnlineUsers();
+        if (available.length > 0) {
+          linkWithUser(available[0].username, false, true);
+        } else {
+          showToast('📡 Esperando a otros usuarios en línea para apostar. Usa Modo Demo vs PC mientras tanto.');
+          document.getElementById('waitingUsersBanner').classList.remove('hidden');
+          return;
+        }
+      }
+
+      if (state.currentMode === 'USDT' && state.balances.USDT < CONFIG.BET_USDT) {
+        showToast('❌ Saldo USDT insuficiente (mínimo 1 USDT). Deposita o usa Modo Demo.');
+        return;
+      }
+      if (state.currentMode === 'CUP' && state.balances.CUP < CONFIG.BET_CUP) {
+        showToast('❌ Saldo CUP insuficiente (mínimo 1000 CUP). Deposita o usa Modo Demo.');
+        return;
+      }
+
+      state.isRoundBusy = true;
+      toggleChoiceButtons(true);
+
+      const icons = { piedra: '✊', papel: '✋', tijera: '✌️' };
+      const options = ['piedra', 'papel', 'tijera'];
+      // Algoritmo aleatorio para la computadora o rival enlazado; se revela solo al final
+      const opponentChoice = options[Math.floor(Math.random() * options.length)];
+      const rivalName = state.linkedOpponent ? state.linkedOpponent.name : '🤖 PC Aleatoria';
+
+      const playerBox = document.getElementById('playerHandBox');
+      const opponentBox = document.getElementById('opponentHandBox');
+      const countdownEl = document.getElementById('roundCountdown');
+      const resultBanner = document.getElementById('roundResultBanner');
+
+      resultBanner.classList.add('hidden');
+      playerBox.textContent = '✊';
+      opponentBox.textContent = '✊';
+      playerBox.classList.add('animate-battle');
+      opponentBox.classList.add('animate-battle');
+
+      document.getElementById('playerStatusTag').textContent = 'Elegido (Oculto)';
+      document.getElementById('opponentStatusTag').textContent = 'Revelando...';
+
+      const steps = ['Piedra...', 'Papel...', '¡Tijera!'];
+      let stepIdx = 0;
+      countdownEl.textContent = steps[0];
+
+      const interval = setInterval(() => {
+        stepIdx++;
+        if (stepIdx < steps.length) {
+          countdownEl.textContent = steps[stepIdx];
+        } else {
+          clearInterval(interval);
+          countdownEl.textContent = '';
+          playerBox.classList.remove('animate-battle');
+          opponentBox.classList.remove('animate-battle');
+
+          playerBox.textContent = icons[playerChoice];
+          opponentBox.textContent = icons[opponentChoice];
+          document.getElementById('playerStatusTag').textContent = playerChoice.toUpperCase();
+          document.getElementById('opponentStatusTag').textContent = opponentChoice.toUpperCase();
+
+          resolveRoundOutcome(playerChoice, opponentChoice, rivalName);
+        }
+      }, 380);
+    }
+
+    function resolveRoundOutcome(pChoice, oChoice, rivalName) {
+      let outcome = 'DRAW';
+      if (pChoice === oChoice) {
+        outcome = 'DRAW';
+      } else if (
+        (pChoice === 'piedra' && oChoice === 'tijera') ||
+        (pChoice === 'papel' && oChoice === 'piedra') ||
+        (pChoice === 'tijera' && oChoice === 'papel')
+      ) {
+        outcome = 'WIN';
+      } else {
+        outcome = 'LOSS';
+      }
+
+      const banner = document.getElementById('roundResultBanner');
+      const title = document.getElementById('roundResultTitle');
+      const sub = document.getElementById('roundResultSub');
+      banner.classList.remove('hidden');
+
+      let deltaText = '';
+
+      if (state.currentMode === 'DEMO') {
+        if (outcome === 'WIN') {
+          state.demoPoints += CONFIG.DEMO_WIN_POINTS;
+          deltaText = `+${CONFIG.DEMO_WIN_POINTS} pts`;
+          banner.className = 'mt-4 rounded-2xl p-3 text-center border border-emerald-500/40 bg-emerald-500/15 animate-pop';
+          title.className = 'text-base font-black text-emerald-400';
+          title.textContent = '🎉 ¡GANASTE LA RONDA!';
+          sub.textContent = `Sumas +${CONFIG.DEMO_WIN_POINTS} puntos en el ranking semanal.`;
+        } else if (outcome === 'LOSS') {
+          state.demoPoints = Math.max(0, state.demoPoints - CONFIG.DEMO_LOSS_POINTS);
+          deltaText = `-${CONFIG.DEMO_LOSS_POINTS} pts`;
+          banner.className = 'mt-4 rounded-2xl p-3 text-center border border-rose-500/40 bg-rose-500/15 animate-pop';
+          title.className = 'text-base font-black text-rose-400';
+          title.textContent = '💀 PERDISTE LA RONDA';
+          sub.textContent = `Se restan -${CONFIG.DEMO_LOSS_POINTS} puntos de tu puntuación demo.`;
+        } else {
+          deltaText = '0 pts';
+          banner.className = 'mt-4 rounded-2xl p-3 text-center border border-slate-600 bg-slate-800/70 animate-pop';
+          title.className = 'text-base font-black text-slate-200';
+          title.textContent = '🤝 ¡EMPATE!';
+          sub.textContent = 'Nadie pierde ni gana puntos.';
+        }
+      } else if (state.currentMode === 'USDT') {
+        if (outcome === 'WIN') {
+          const winProfit = CONFIG.BET_USDT * CONFIG.WIN_MULTIPLIER;
+          state.balances.USDT = Number((state.balances.USDT + winProfit).toFixed(2));
+          deltaText = `+${winProfit.toFixed(2)} USDT`;
+          banner.className = 'mt-4 rounded-2xl p-3 text-center border border-emerald-500/50 bg-emerald-500/20 animate-pop';
+          title.className = 'text-base font-black text-emerald-400';
+          title.textContent = '💰 ¡VICTORIA! +0.80 USDT';
+          sub.textContent = 'Ganancia del 80% acreditada al instante en tu saldo.';
+        } else if (outcome === 'LOSS') {
+          state.balances.USDT = Math.max(0, Number((state.balances.USDT - CONFIG.BET_USDT).toFixed(2)));
+          deltaText = `-${CONFIG.BET_USDT.toFixed(2)} USDT`;
+          banner.className = 'mt-4 rounded-2xl p-3 text-center border border-rose-500/50 bg-rose-500/20 animate-pop';
+          title.className = 'text-base font-black text-rose-400';
+          title.textContent = '❌ DERROTA (-1.00 USDT)';
+          sub.textContent = 'Se ha descontado 1 USDT de tu saldo.';
+        } else {
+          deltaText = '0.00 USDT';
+          banner.className = 'mt-4 rounded-2xl p-3 text-center border border-slate-600 bg-slate-800/70 animate-pop';
+          title.className = 'text-base font-black text-slate-200';
+          title.textContent = '🤝 EMPATE';
+          sub.textContent = 'Tu apuesta de 1 USDT sigue intacta.';
+        }
+      } else if (state.currentMode === 'CUP') {
+        if (outcome === 'WIN') {
+          const winProfit = Math.round(CONFIG.BET_CUP * CONFIG.WIN_MULTIPLIER);
+          state.balances.CUP += winProfit;
+          deltaText = `+${winProfit} CUP`;
+          banner.className = 'mt-4 rounded-2xl p-3 text-center border border-emerald-500/50 bg-emerald-500/20 animate-pop';
+          title.className = 'text-base font-black text-emerald-400';
+          title.textContent = '💰 ¡VICTORIA! +800 CUP';
+          sub.textContent = 'Ganancia del 80% acreditada al instante en tu saldo.';
+        } else if (outcome === 'LOSS') {
+          state.balances.CUP = Math.max(0, state.balances.CUP - CONFIG.BET_CUP);
+          deltaText = `-${CONFIG.BET_CUP} CUP`;
+          banner.className = 'mt-4 rounded-2xl p-3 text-center border border-rose-500/50 bg-rose-500/20 animate-pop';
+          title.className = 'text-base font-black text-rose-400';
+          title.textContent = '❌ DERROTA (-1000 CUP)';
+          sub.textContent = 'Se han descontado 1,000 CUP de tu saldo.';
+        } else {
+          deltaText = '0 CUP';
+          banner.className = 'mt-4 rounded-2xl p-3 text-center border border-slate-600 bg-slate-800/70 animate-pop';
+          title.className = 'text-base font-black text-slate-200';
+          title.textContent = '🤝 EMPATE';
+          sub.textContent = 'Tu apuesta de 1,000 CUP sigue intacta.';
+        }
+      }
+
+      state.history.unshift({
+        opponent: rivalName,
+        mode: state.currentMode,
+        pChoice,
+        oChoice,
+        outcome,
+        deltaText,
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      });
+      if (state.history.length > 15) state.history.pop();
+
+      state.isRoundBusy = false;
+      toggleChoiceButtons(false);
+      saveState();
+      updateAllUI();
+    }
+
+    function toggleChoiceButtons(disabled) {
+      document.querySelectorAll('.choice-btn').forEach(btn => {
+        btn.disabled = disabled;
+        btn.style.opacity = disabled ? '0.5' : '1';
+      });
+    }
+
+    // =========================================================================
+    // DEPÓSITOS, RETIROS, RANKING Y PANEL ADMIN
+    // =========================================================================
+    function selectDepositMethod(method) {
+      state.depositMethod = method;
+      document.querySelectorAll('.dep-tab').forEach(t => {
+        t.className = 'dep-tab py-2.5 px-2 rounded-xl border border-slate-700 bg-slate-900/70 text-slate-300 text-center transition-all';
+      });
+      const activeTab = document.getElementById(`depTab-${method}`);
+      const titleEl = document.getElementById('depMethodTitle');
+      const minBadge = document.getElementById('depMinBadge');
+      const addrEl = document.getElementById('depAddressText');
+      const cupWarning = document.getElementById('cupPhoneWarning');
+      const minText = document.getElementById('depMinText');
+      const currLabel = document.getElementById('depCurrencyLabel');
+
+      if (method === 'TRC20') {
+        activeTab.className = 'dep-tab py-2.5 px-2 rounded-xl border border-emerald-500 bg-emerald-500/20 text-white text-center transition-all';
+        titleEl.textContent = 'Wallet USDT (Red TRON - TRC20)';
+        titleEl.className = 'text-xs font-bold text-emerald-400';
+        minBadge.textContent = 'Mínimo: 3 USDT';
+        addrEl.textContent = CONFIG.WALLET_TRC20;
+        cupWarning.classList.add('hidden');
+        minText.textContent = '3 USDT';
+        currLabel.textContent = 'USDT';
+      } else if (method === 'BEP20') {
+        activeTab.className = 'dep-tab py-2.5 px-2 rounded-xl border border-amber-500 bg-amber-500/20 text-white text-center transition-all';
+        titleEl.textContent = 'Wallet USDT (Red BNB Smart Chain - BEP20)';
+        titleEl.className = 'text-xs font-bold text-amber-400';
+        minBadge.textContent = 'Mínimo: 3 USDT';
+        addrEl.textContent = CONFIG.WALLET_BEP20;
+        cupWarning.classList.add('hidden');
+        minText.textContent = '3 USDT';
+        currLabel.textContent = 'USDT';
+      } else if (method === 'CUP') {
+        activeTab.className = 'dep-tab py-2.5 px-2 rounded-xl border border-sky-500 bg-sky-500/20 text-white text-center transition-all';
+        titleEl.textContent = 'Tarjeta Bancaria CUP (Transfermóvil / EnZona)';
+        titleEl.className = 'text-xs font-bold text-sky-400';
+        minBadge.textContent = 'Mínimo: 3,000 CUP';
+        addrEl.textContent = CONFIG.CUP_CARD;
+        cupWarning.classList.remove('hidden');
+        minText.textContent = '3,000 CUP';
+        currLabel.textContent = 'CUP';
+      }
+    }
+
+    function copyDepositAddress() {
+      navigator.clipboard.writeText(document.getElementById('depAddressText').textContent);
+      showToast('📋 Dirección / Tarjeta copiada');
+    }
+
+    function copyCupPhone() {
+      navigator.clipboard.writeText(CONFIG.CUP_CONFIRM_PHONE);
+      showToast('📱 Móvil a confirmar copiado');
+    }
+
+    function submitDeposit() {
+      const amount = parseFloat(document.getElementById('depAmountInput').value);
+      const txId = document.getElementById('depTxIdInput').value.trim();
+      const method = state.depositMethod;
+      const currency = method === 'CUP' ? 'CUP' : 'USDT';
+      const minRequired = method === 'CUP' ? CONFIG.MIN_DEPOSIT_CUP : CONFIG.MIN_DEPOSIT_USDT;
+
+      if (!amount || isNaN(amount) || amount < minRequired) {
+        showToast(`⚠️ El depósito mínimo para ${method} es de ${minRequired} ${currency}.`);
+        return;
+      }
+      if (!txId || txId.length < 4) {
+        showToast('❌ Debes colocar obligatoriamente el ID de transferencia.');
+        return;
+      }
+
+      state.adminQueue.unshift({
+        id: 'REQ-' + Date.now().toString().slice(-6),
+        type: 'DEPOSIT',
+        username: state.user.username,
+        method,
+        currency,
+        amount,
+        txId,
+        status: 'PENDING',
+        createdAt: new Date().toLocaleString()
+      });
+
+      saveState();
+      updateAllUI();
+      document.getElementById('depAmountInput').value = '';
+      document.getElementById('depTxIdInput').value = '';
+      document.getElementById('pendingBanner').classList.remove('hidden');
+      showToast('✅ Solicitud enviada a @Yuri90909090 (Demora: 1 min a 24h)');
+      switchTab('game');
+    }
+
+    function selectWithdrawMethod(method) {
+      state.withdrawMethod = method;
+      document.querySelectorAll('.wit-tab').forEach(t => {
+        t.className = 'wit-tab py-2.5 px-2 rounded-xl border border-slate-700 bg-slate-900/70 text-slate-300 text-center transition-all';
+      });
+      const activeTab = document.getElementById(`witTab-${method}`);
+      const availEl = document.getElementById('witAvailableBalance');
+      const addrLabel = document.getElementById('witAddressLabel');
+      const addrInput = document.getElementById('witAddressInput');
+      const currLabel = document.getElementById('witCurrencyLabel');
+
+      if (method === 'TRC20') {
+        activeTab.className = 'wit-tab py-2.5 px-2 rounded-xl border border-emerald-500 bg-emerald-500/20 text-white text-center transition-all';
+        availEl.textContent = `${state.balances.USDT.toFixed(2)} USDT`;
+        addrLabel.textContent = 'Tu Wallet USDT (Red TRC20)';
+        addrInput.placeholder = 'Ej: TGC7Ym...';
+        currLabel.textContent = 'USDT';
+      } else if (method === 'BEP20') {
+        activeTab.className = 'wit-tab py-2.5 px-2 rounded-xl border border-amber-500 bg-amber-500/20 text-white text-center transition-all';
+        availEl.textContent = `${state.balances.USDT.toFixed(2)} USDT`;
+        addrLabel.textContent = 'Tu Wallet USDT (Red BEP20)';
+        addrInput.placeholder = 'Ej: 0x05D1...';
+        currLabel.textContent = 'USDT';
+      } else if (method === 'CUP') {
+        activeTab.className = 'wit-tab py-2.5 px-2 rounded-xl border border-sky-500 bg-sky-500/20 text-white text-center transition-all';
+        availEl.textContent = `${state.balances.CUP} CUP`;
+        addrLabel.textContent = 'Tu Tarjeta Bancaria CUP (16 dígitos)';
+        addrInput.placeholder = 'Ej: 92059598...';
+        currLabel.textContent = 'CUP';
+      }
+      updateWithdrawPreview();
+    }
+
+    function fillMaxWithdraw() {
+      const isCup = state.withdrawMethod === 'CUP';
+      document.getElementById('witAmountInput').value = isCup ? state.balances.CUP : state.balances.USDT;
+      updateWithdrawPreview();
+    }
+
+    function updateWithdrawPreview() {
+      const raw = parseFloat(document.getElementById('witAmountInput').value) || 0;
+      const currency = state.withdrawMethod === 'CUP' ? 'CUP' : 'USDT';
+      const fee = raw * CONFIG.WITHDRAW_FEE_PERCENT;
+      const net = Math.max(0, raw - fee);
+      const decimals = currency === 'CUP' ? 0 : 2;
+
+      document.getElementById('witPreviewGross').textContent = `${raw.toFixed(decimals)} ${currency}`;
+      document.getElementById('witPreviewFee').textContent = `-${fee.toFixed(decimals)} ${currency}`;
+      document.getElementById('witPreviewNet').textContent = `${net.toFixed(decimals)} ${currency}`;
+    }
+
+    function submitWithdraw() {
+      const method = state.withdrawMethod;
+      const currency = method === 'CUP' ? 'CUP' : 'USDT';
+      const maxBalance = currency === 'CUP' ? state.balances.CUP : state.balances.USDT;
+      const address = document.getElementById('witAddressInput').value.trim();
+      const amount = parseFloat(document.getElementById('witAmountInput').value);
+
+      if (!address || address.length < 6) {
+        showToast('❌ Debes ingresar tu wallet o tarjeta bancaria válida.');
+        return;
+      }
+      if (!amount || isNaN(amount) || amount <= 0 || amount > maxBalance) {
+        showToast(`⛔ Monto inválido o superior a tu saldo (${maxBalance} ${currency}).`);
+        return;
+      }
+
+      const fee = Number((amount * CONFIG.WITHDRAW_FEE_PERCENT).toFixed(currency === 'CUP' ? 0 : 2));
+      const netAmount = Number((amount - fee).toFixed(currency === 'CUP' ? 0 : 2));
+
+      if (currency === 'CUP') state.balances.CUP -= amount;
+      else state.balances.USDT = Number((state.balances.USDT - amount).toFixed(2));
+
+      state.adminQueue.unshift({
+        id: 'WIT-' + Date.now().toString().slice(-6),
+        type: 'WITHDRAW',
+        username: state.user.username,
+        method,
+        currency,
+        amount,
+        fee,
+        netAmount,
+        destination: address,
+        status: 'PENDING',
+        createdAt: new Date().toLocaleString()
+      });
+
+      saveState();
+      updateAllUI();
+      selectWithdrawMethod(method);
+      document.getElementById('witAmountInput').value = '';
+      updateWithdrawPreview();
+      showToast(`✅ Retiro solicitado (${netAmount} ${currency} netos). Demora: 5 min a 24h.`);
+    }
+
+    function renderAdminPanel() {
+      const container = document.getElementById('adminNotificationsList');
+      const pendingCount = state.adminQueue.filter(item => item.status === 'PENDING').length;
+      document.getElementById('adminPendingCount').textContent = pendingCount;
+
+      if (state.adminQueue.length === 0) {
+        container.innerHTML = `<p class="text-xs text-slate-500 text-center py-6">No hay solicitudes registradas aún.</p>`;
+        return;
+      }
+
+      container.innerHTML = state.adminQueue.map(item => {
+        const isDeposit = item.type === 'DEPOSIT';
+        const isPending = item.status === 'PENDING';
+        return `
+          <div class="bg-slate-950/85 border ${isPending ? 'border-amber-500/40' : 'border-slate-800'} rounded-2xl p-3.5 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-black px-2 py-0.5 rounded ${isDeposit ? 'bg-emerald-500/20 text-emerald-300' : 'bg-purple-500/20 text-purple-300'}">
+                ${isDeposit ? '📥 DEPÓSITO' : '📤 RETIRO'} · ${item.method}
+              </span>
+              <span class="text-[10px] font-bold ${item.status === 'APPROVED' ? 'text-emerald-400' : item.status === 'REJECTED' ? 'text-rose-400' : 'text-amber-400'}">
+                ${item.status === 'APPROVED' ? '✅ APROBADO' : item.status === 'REJECTED' ? '❌ RECHAZADO' : '⏳ PENDIENTE'}
+              </span>
+            </div>
+            <div class="text-xs space-y-1 text-slate-300">
+              <p>👤 Usuario: <b class="text-white">${item.username}</b></p>
+              ${isDeposit ? `
+                <p>💰 Monto a acreditar: <b class="text-emerald-400">${item.amount} ${item.currency}</b></p>
+                <p>🆔 ID Transferencia: <code class="bg-slate-900 px-1.5 py-0.5 rounded text-amber-300 select-all">${item.txId}</code></p>
+              ` : `
+                <p>💰 Solicitado: <b>${item.amount} ${item.currency}</b> (Comisión 2%: -${item.fee})</p>
+                <p>✅ Neto a transferir: <b class="text-emerald-400">${item.netAmount} ${item.currency}</b></p>
+                <p>🏦 Destino: <code class="bg-slate-900 px-1.5 py-0.5 rounded text-sky-300 break-all select-all">${item.destination}</code></p>
+              `}
+              <p class="text-[10px] text-slate-500">${item.createdAt}</p>
+            </div>
+            ${isPending ? `
+              <div class="grid grid-cols-2 gap-2 pt-1">
+                <button onclick="adminHandleRequest('${item.id}', 'APPROVED')"
+                  class="py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs transition">
+                  ✅ ${isDeposit ? 'Aprobar y Sumar' : 'Marcar Pagado'}
+                </button>
+                <button onclick="adminHandleRequest('${item.id}', 'REJECTED')"
+                  class="py-2 rounded-xl bg-rose-600/80 hover:bg-rose-500 text-white font-bold text-xs transition">
+                  ❌ Rechazar
+                </button>
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }).join('');
+    }
+
+    function adminHandleRequest(reqId, decision) {
+      const req = state.adminQueue.find(r => r.id === reqId);
+      if (!req || req.status !== 'PENDING') return;
+      req.status = decision;
+
+      if (req.type === 'DEPOSIT') {
+        if (decision === 'APPROVED') {
+          if (req.username === state.user.username) {
+            if (req.currency === 'CUP') state.balances.CUP += req.amount;
+            else state.balances.USDT = Number((state.balances.USDT + req.amount).toFixed(2));
+          }
+          document.getElementById('pendingBanner').classList.add('hidden');
+          showToast(`✅ Depósito aprobado: +${req.amount} ${req.currency} sumados al saldo.`);
+        } else {
+          document.getElementById('pendingBanner').classList.add('hidden');
+          showToast('❌ Depósito rechazado.');
+        }
+      } else if (req.type === 'WITHDRAW') {
+        if (decision === 'APPROVED') {
+          showToast(`✅ Retiro de ${req.netAmount} ${req.currency} marcado como pagado.`);
+        } else {
+          if (req.username === state.user.username) {
+            if (req.currency === 'CUP') state.balances.CUP += req.amount;
+            else state.balances.USDT = Number((state.balances.USDT + req.amount).toFixed(2));
+          }
+          showToast('❌ Retiro rechazado. Saldo devuelto.');
+        }
+      }
+
+      saveState();
+      updateAllUI();
+      renderAdminPanel();
+    }
+
+    function renderLeaderboard() {
+      const combined = [...state.weeklyRanking.filter(u => u.username !== state.user.username)];
+      combined.push({ username: state.user.username, points: state.demoPoints, isMe: true });
+      combined.sort((a, b) => b.points - a.points);
+
+      document.getElementById('leaderboardList').innerHTML = combined.map((player, idx) => {
+        const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${idx + 1}`;
+        return `
+          <div class="flex items-center justify-between px-3 py-2.5 rounded-xl border ${player.isMe ? 'bg-indigo-600/20 border-indigo-500/50' : 'bg-slate-900/70 border-slate-800'}">
+            <div class="flex items-center gap-2.5">
+              <span class="w-6 text-center font-black text-sm">${medal}</span>
+              <span class="text-xs font-bold ${player.isMe ? 'text-indigo-300' : 'text-white'}">${player.username} ${player.isMe ? '(Tú)' : ''}</span>
+            </div>
+            <span class="text-xs font-black text-amber-400">${player.points} pts</span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function updateAllUI() {
+      document.getElementById('headerUsdt').textContent = state.balances.USDT.toFixed(2);
+      document.getElementById('headerCup').textContent = state.balances.CUP.toLocaleString();
+      setGameMode(state.currentMode);
+      renderActiveUsers();
+
+      const pendingCount = state.adminQueue.filter(i => i.status === 'PENDING').length;
+      const badgeEl = document.getElementById('navAdminBadge');
+      if (pendingCount > 0) {
+        badgeEl.textContent = pendingCount;
+        badgeEl.classList.remove('hidden');
+      } else {
+        badgeEl.classList.add('hidden');
+      }
+
+      const histEl = document.getElementById('matchHistoryList');
+      if (state.history.length > 0) {
+        const emojiMap = { piedra: '✊', papel: '✋', tijera: '✌️' };
+        histEl.innerHTML = state.history.map(h => {
+          const color = h.outcome === 'WIN' ? 'text-emerald-400' : h.outcome === 'LOSS' ? 'text-rose-400' : 'text-slate-400';
+          return `
+            <div class="flex items-center justify-between bg-slate-900/70 border border-slate-800/80 px-3 py-2 rounded-xl">
+              <div class="flex items-center gap-2">
+                <span>${emojiMap[h.pChoice]} vs ${emojiMap[h.oChoice]}</span>
+                <span class="text-slate-300 font-semibold">${h.opponent}</span>
+                <span class="text-[10px] text-slate-500">(${h.mode})</span>
+              </div>
+              <span class="font-extrabold ${color}">${h.deltaText}</span>
+            </div>
+          `;
+        }).join('');
+      }
+    }
+
+    let toastTimer;
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      toast.textContent = msg;
+      toast.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.add('hidden'), 3600);
+    }
+
+    window.addEventListener('DOMContentLoaded', initApp);
+  </script>
+</body>
+</html>
